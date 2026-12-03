@@ -1,4 +1,4 @@
-// JEMBATAN GESER (SLIDE-SPAN) — shared types and constants.
+// SPAN SHIFT — shared types and constants.
 //
 // The one shared tolerance constant lives here: renderer and physics both
 // read BRIDGE_ALIGN_TOLERANCE, so what the screen shows as aligned (green)
@@ -59,6 +59,18 @@ export const CLEAN_BRIDGE_PTS = 50;
 /** Bridges oscillate faster every lap: +12% per lap. */
 export const OSC_PER_LAP = 0.12;
 
+/** Perfect-alignment combo (U1): a bridge crossed with alignment at or
+ *  above this fraction is PERFECT. Alignment is 1 - |offset| / slide max,
+ *  so 0.95 means the deck sits within 5.5 px of dead centre — the
+ *  Snap-Lock freeze makes that reachable, the drift makes it earned. */
+export const PERFECT_ALIGN = 0.95;
+/** Points for one PERFECT crossing, times the combo multiplier. */
+export const PERFECT_BASE_PTS = 250;
+/** Combo multiplier caps at x4 (1st PERFECT x1, 2nd x2, 3rd x3, 4th+ x4). */
+export const COMBO_MAX_MULT = 4;
+/** Sectors per lap (U2): the lap is split at its three checkpoints. */
+export const SECTORS_PER_LAP = 3;
+
 /** Speed: 1 px/s shows as 200/140 KM/H, so the 200 KM/H top speed is
  *  140 px/s. A lap is 2,410 px: ~21 s at the ghost's cruise pace
  *  (112 px/s = 160 KM/H), ~17 s flat-out — the ghost's 64.50 s target
@@ -73,6 +85,10 @@ export const RECORD_TARGET_S = 65.0;
 
 /** Race length. */
 export const TOTAL_LAPS = 3;
+
+/** The ghost's pace per sector (U2/U3): 64.50 s over 9 sectors (3 laps
+ *  x 3 sectors). A sector delta is the player's sector time minus this. */
+export const GHOST_SECTOR_S = GHOST_TARGET_S / (TOTAL_LAPS * SECTORS_PER_LAP);
 
 /** Palette — "Coastal Daylight Motorsport": bright, sharp, high contrast,
  *  never dark neon. The orange car keeps a 2 px dark outline so it reads

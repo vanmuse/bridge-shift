@@ -1,4 +1,9 @@
-// JEMBATAN GESER (SLIDE-SPAN) — make.fun "Make the best racing game" entry (Node 22, stdlib only).
+// SPAN SHIFT — make.fun "Make the best racing game" entry (Node 22, stdlib only).
+//
+// v2 (3 Dec): the dossier's source now shows every system explicitly —
+// bridge-slide, perfect-alignment combo, sector times, live gap vs the
+// ghost, seeded bridge determinism, sequential checkpoint validation —
+// because the dossier IS the source (buildDossier embeds game/ whole).
 //
 // The game lives in game/ as plain static files a desktop browser loads
 // offline (game/index.html and its ES modules, no library, no network

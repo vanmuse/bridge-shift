@@ -1,4 +1,4 @@
-// JEMBATAN GESER — 2D canvas renderer (coastal daylight, no neon).
+// SPAN SHIFT — 2D canvas renderer (coastal daylight, no neon).
 //
 // One shared geometry with physics: the renderer draws the track from the
 // same spline the physics drives on, and a bridge is painted green only
@@ -30,7 +30,7 @@ import {
   pointAt,
   tangentAt,
 } from './track.js';
-import { bridgeAligned, kmhOf } from './physics.js';
+import { bridgeAligned, gapOf, kmhOf } from './physics.js';
 
 // --- loop polyline, sampled from the same spline physics uses ---
 const LOOP_PTS = [];
@@ -362,9 +362,9 @@ function drawSea(ctx, t) {
 
 function drawHud(ctx, game) {
   const car = game.car;
-  // Top-left: lap + time on row 1 (LAP left, time right — never sharing
-  // one line's start), delta + falls on row 2. Rows never overlap.
-  capsule(ctx, 16, 14, 264, 86);
+  // Top-left: lap + time on row 1, last sector + its delta on row 2,
+  // best sector + falls on row 3. Rows never overlap.
+  capsule(ctx, 16, 14, 264, 110);
   ctx.textAlign = 'left';
   ctx.font = '800 30px system-ui, sans-serif';
   ctx.fillStyle = COLORS.hudText;
@@ -372,24 +372,51 @@ function drawHud(ctx, game) {
   ctx.textAlign = 'right';
   ctx.font = '700 20px system-ui, sans-serif';
   ctx.fillText(game.screen === 'finished' ? fmtTime(game.finalTime) : fmtTime(game.raceTime), 264, 48);
-  const d = game.deltaS;
+  // Row 2: the sector just completed and its delta vs the ghost's pace.
+  const last = game.sectors[game.sectors.length - 1];
   ctx.textAlign = 'left';
   ctx.font = '700 15px system-ui, sans-serif';
-  ctx.fillStyle = d <= 0 ? '#4ADE80' : '#F87171';
-  ctx.fillText(`${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}s vs PACER-01`, 32, 76);
+  ctx.fillStyle = COLORS.hudText;
+  ctx.fillText(last ? `SEKTOR ${last.sector + 1} ${last.time.toFixed(1)}s` : 'SEKTOR 1 —', 32, 76);
+  ctx.textAlign = 'right';
+  if (last) {
+    const sd = last.delta;
+    ctx.fillStyle = sd <= 0 ? '#4ADE80' : '#F87171';
+    ctx.fillText(`${sd <= 0 ? '−' : '+'}${Math.abs(sd).toFixed(1)}s`, 264, 76);
+  } else {
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillText('Δ —', 264, 76);
+  }
+  // Row 3: best sector so far + falls.
+  ctx.textAlign = 'left';
+  ctx.font = '700 13px system-ui, sans-serif';
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillText(game.bestSector > 0 ? `TERBAIK ${game.bestSector.toFixed(1)}s` : 'TERBAIK —', 32, 100);
   ctx.textAlign = 'right';
   ctx.fillStyle = COLORS.hudText;
-  ctx.font = '700 13px system-ui, sans-serif';
-  ctx.fillText(`JATUH ×${game.falls}`, 264, 76);
+  ctx.fillText(`JATUH ×${game.falls}`, 264, 100);
 
-  // Top-right: position + score.
-  capsule(ctx, VIEW_W - 216, 14, 200, 86);
+  // Top-right: position + score (+ live combo) + GAP vs the ghost.
+  capsule(ctx, VIEW_W - 216, 14, 200, 110);
   ctx.fillStyle = COLORS.hudText;
   ctx.textAlign = 'right';
   ctx.font = '800 30px system-ui, sans-serif';
   ctx.fillText(`POS ${game.pos}/2`, VIEW_W - 32, 48);
   ctx.font = '700 20px system-ui, sans-serif';
   ctx.fillText(`${game.score.toLocaleString('en-US')} PTS`, VIEW_W - 32, 76);
+  if (game.combo >= 2) {
+    // Gold multiplier at the capsule's left edge, clear of the score.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FACC15';
+    ctx.font = '800 20px system-ui, sans-serif';
+    ctx.fillText(`×${game.combo}`, VIEW_W - 200, 76);
+  }
+  // Row 3: live gap vs the ghost, prominent (U3). + means ahead.
+  const gap = gapOf(game);
+  ctx.textAlign = 'right';
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.fillStyle = gap >= 0 ? '#4ADE80' : '#F87171';
+  ctx.fillText(`GAP ${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)}s`, VIEW_W - 32, 100);
 
   // Bottom-right: three stacked rows — hop, snap, then the big number
   // with KM/H. The number never shares its row with a status line.
@@ -430,6 +457,22 @@ function drawHud(ctx, game) {
     ctx.textAlign = 'center';
     ctx.fillText(game.msg, VIEW_W / 2, VIEW_H - 104);
   }
+
+  // PERFECT popup (U1): a gold pill over the loop's empty interior,
+  // fading out. It never shows with the finish banner (racing only).
+  if (game.perfectPopupT > 0 && game.perfectPopup) {
+    ctx.globalAlpha = Math.min(1, game.perfectPopupT / 0.4);
+    ctx.font = '800 30px system-ui, sans-serif';
+    const w = ctx.measureText(game.perfectPopup).width + 48;
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.roundRect((VIEW_W - w) / 2, 330, w, 52, 26);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.textAlign = 'center';
+    ctx.fillText(game.perfectPopup, VIEW_W / 2, 365);
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawTitle(ctx, game) {
@@ -438,10 +481,10 @@ function drawTitle(ctx, game) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 64px system-ui, sans-serif';
-  ctx.fillText('JEMBATAN GESER', VIEW_W / 2, 150);
+  ctx.fillText('SPAN SHIFT', VIEW_W / 2, 150);
   ctx.font = '800 30px system-ui, sans-serif';
   ctx.fillStyle = '#FACC15';
-  ctx.fillText('S L I D E - S P A N', VIEW_W / 2, 196);
+  ctx.fillText('SLIDE THE BRIDGES  •  BEAT THE GHOST', VIEW_W / 2, 196);
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 20px system-ui, sans-serif';
   ctx.fillText('Balapan 3 lap di atas laut — jembatannya geser, mobilnya jangan jatuh.', VIEW_W / 2, 240);
@@ -451,11 +494,12 @@ function drawTitle(ctx, game) {
     'MOUSE geser jembatan aktif (±110px)    •    KLIK-KIRI Snap-Lock 0.6s    •    KLIK-KANAN ganti jembatan',
     'Jembatan yang SEJAJAR (✓ hijau) aman dilintasi — yang CELAH (✕ merah) menjatuhkan mobil ke laut.',
     'Jatuh = +1.3s & respawn di ujung jembatan (65 KM/H). 1 lap = +500 PTS. Jembatan bersih = +50 PTS.',
+    'PERFECT (≥95% sejajar) = +250 PTS, beruntun ×2/×3/×4 dalam 1 lap. 3 sektor per lap, GAP live vs PACER-01.',
     'Lompat hanya menolong celah ≤ 40px — jembatan yang terbuka lebar TIDAK bisa dilompati.',
     'Kalahkan PACER-01 (target 01:04.50) atau cetak di bawah 01:05.00 untuk REKOR BARU.',
   ];
   ctx.font = '600 17px system-ui, sans-serif';
-  lines.forEach((line, i) => ctx.fillText(line, VIEW_W / 2, 300 + i * 30));
+  lines.forEach((line, i) => ctx.fillText(line, VIEW_W / 2, 296 + i * 28));
 
   ctx.font = '800 26px system-ui, sans-serif';
   ctx.fillStyle = '#4ADE80';
@@ -468,11 +512,13 @@ function drawTitle(ctx, game) {
 
 function drawFinishBanner(ctx, game) {
   // Centred inside the loop, where no track or gap sits — never over the car.
+  // Full race depth (U4), all from stored values: best lap, best sector,
+  // perfect count, max combo, total score.
   const cx = VIEW_W / 2;
   const cy = 330;
   ctx.fillStyle = 'rgba(10, 20, 35, 0.88)';
   ctx.beginPath();
-  ctx.roundRect(cx - 260, cy - 74, 520, 148, 18);
+  ctx.roundRect(cx - 280, cy - 105, 560, 210, 18);
   ctx.fill();
   ctx.strokeStyle = game.record ? '#FACC15' : '#FFFFFF';
   ctx.lineWidth = 3;
@@ -480,24 +526,29 @@ function drawFinishBanner(ctx, game) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 40px system-ui, sans-serif';
-  ctx.fillText('FINISH — ' + fmtTime(game.finalTime), cx, cy - 18);
+  ctx.fillText('FINISH — ' + fmtTime(game.finalTime), cx, cy - 66);
   ctx.font = '800 24px system-ui, sans-serif';
   if (game.won && game.record) {
     ctx.fillStyle = '#4ADE80';
-    ctx.fillText('MENANG • REKOR BARU!', cx, cy + 20);
+    ctx.fillText('MENANG • REKOR BARU!', cx, cy - 30);
   } else if (game.won) {
     ctx.fillStyle = '#4ADE80';
-    ctx.fillText('MENANG vs PACER-01!', cx, cy + 20);
+    ctx.fillText('MENANG vs PACER-01!', cx, cy - 30);
   } else if (game.record) {
     ctx.fillStyle = '#FACC15';
-    ctx.fillText('REKOR BARU — PACER-01 tetap di depan', cx, cy + 20);
+    ctx.fillText('REKOR BARU — PACER-01 tetap di depan', cx, cy - 30);
   } else {
     ctx.fillStyle = '#F87171';
-    ctx.fillText('SELESAI — PACER-01 menang kali ini', cx, cy + 20);
+    ctx.fillText('SELESAI — PACER-01 menang kali ini', cx, cy - 30);
   }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 17px system-ui, sans-serif';
+  ctx.fillText(`LAP TERBAIK ${game.bestLap > 0 ? fmtTime(game.bestLap) : '—'}  •  SEKTOR TERBAIK ${game.bestSector > 0 ? game.bestSector.toFixed(2) + 's' : '—'}`, cx, cy + 2);
+  ctx.fillStyle = '#FACC15';
+  ctx.fillText(`PERFECT ${game.perfectCount}/${TOTAL_LAPS * 4}  •  KOMBO MAKS ${game.comboMax > 0 ? '×' + game.comboMax : '—'}  •  SKOR ${game.score.toLocaleString('en-US')} PTS`, cx, cy + 28);
   ctx.fillStyle = '#CBD5E1';
   ctx.font = '600 16px system-ui, sans-serif';
-  ctx.fillText(`Skor ${game.score.toLocaleString('en-US')} PTS  •  Jatuh ×${game.falls}  •  TEKAN R UNTUK ULANG`, cx, cy + 52);
+  ctx.fillText(`Jatuh ×${game.falls}  •  TEKAN R UNTUK ULANG`, cx, cy + 62);
 }
 
 /** Draw one frame. dt advances particles only; the game state is the

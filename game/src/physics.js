@@ -1,4 +1,4 @@
-// JEMBATAN GESER — car physics, bridge control, laps, ghost.
+// SPAN SHIFT — car physics, bridge control, laps, ghost, combo, sectors.
 //
 // Two-hand control: the keyboard drives the car, the mouse slides the
 // active bridge. Bridge motion is a seeded function of race time (a slow
@@ -12,8 +12,10 @@ import {
   BRIDGE_LENGTH,
   BRIDGE_SLIDE_MAX,
   CLEAN_BRIDGE_PTS,
+  COMBO_MAX_MULT,
   DECK_HALF,
   FALL_PENALTY_S,
+  GHOST_SECTOR_S,
   GHOST_TARGET_S,
   HOP_COOLDOWN,
   HOP_SAFE_PX,
@@ -21,9 +23,12 @@ import {
   KMH_PER_PXS,
   LAP_BONUS_PTS,
   OSC_PER_LAP,
+  PERFECT_ALIGN,
+  PERFECT_BASE_PTS,
   RECORD_TARGET_S,
   RESPAWN_KMH,
   ROAD_HALF,
+  SECTORS_PER_LAP,
   SNAP_BOOST_TIME,
   SNAP_LOCK_TIME,
   TOP_SPEED_KMH,
@@ -82,9 +87,42 @@ export function createGame() {
     fellFlash: 0,
     bridgeClean: [true, true, true, true],
     inZone: [false, false, false, false],
+    // Perfect-alignment combo (U1): consecutive PERFECT crossings in one
+    // lap. A PERFECT crossing awards PERFECT_BASE_PTS times the multiplier
+    // (combo capped at x4); a safe-but-imperfect crossing pays the plain
+    // clean bonus and resets the streak; a fall resets it too.
+    combo: 0,
+    comboMax: 0,
+    perfectCount: 0,
+    perfectPopup: '',
+    perfectPopupT: 0,
+    // Alignment measured at the middle of each bridge zone for the current
+    // visit (null = not crossed the middle yet); the PERFECT verdict is
+    // read from this, so the popup can only fire on a crossing that
+    // really happened.
+    crossAlign: [null, null, null, null],
+    // Sector times (U2): a sector ends at every checkpoint. sectorStartT
+    // is the race clock at the last checkpoint; sectors holds every
+    // completed sector with its delta vs the ghost's sector pace.
+    sectorStartT: 0,
+    sectorIdx: 0,
+    sectors: [],
+    bestSector: 0, // 0 = none completed yet
+    lastSectorDelta: 0,
+    lapStartT: 0,
+    lapTimes: [],
+    bestLap: 0, // 0 = no lap completed yet
     msg: '',
     msgT: 0,
   };
+}
+
+/** Live gap vs the ghost in seconds (U3): + means ahead, - means behind.
+ *  It is the negative of deltaS (race time minus the ghost's time at the
+ *  player's progress), kept as its own field so the HUD and the shots
+ *  both read one number with one sign. */
+export function gapOf(game) {
+  return -game.deltaS;
 }
 
 /** km/h shown on the speed readout. */
@@ -181,13 +219,33 @@ function fall(game, b) {
   game.falls += 1;
   game.raceTime += FALL_PENALTY_S;
   game.bridgeClean[b.id] = false;
+  game.combo = 0; // a fall breaks the PERFECT streak
   respawnAtBridge(game, b);
 }
 
 function crossCheckpoint(game, cpIndex) {
   if (cpIndex !== game.nextCp) return; // out of order: ignore it
+  // A sector ends at every checkpoint (U2): record its time and delta vs
+  // the ghost's sector pace, then start the next one. A fall's +1.3s is
+  // already inside raceTime, so it honestly inflates the sector.
+  const sectorTime = game.raceTime - game.sectorStartT;
+  game.sectors.push({
+    lap: game.lap,
+    sector: game.sectorIdx,
+    time: sectorTime,
+    delta: sectorTime - GHOST_SECTOR_S,
+  });
+  game.bestSector = game.bestSector === 0 ? sectorTime : Math.min(game.bestSector, sectorTime);
+  game.lastSectorDelta = sectorTime - GHOST_SECTOR_S;
+  game.sectorStartT = game.raceTime;
+  game.sectorIdx = (game.sectorIdx + 1) % SECTORS_PER_LAP;
   if (cpIndex === 0) {
     // Finish line with both checkpoints done: a lap is complete.
+    const lapTime = game.raceTime - game.lapStartT;
+    game.lapTimes.push(lapTime);
+    game.bestLap = game.bestLap === 0 ? lapTime : Math.min(game.bestLap, lapTime);
+    game.lapStartT = game.raceTime;
+    game.combo = 0; // a combo only counts consecutive PERFECTs in one lap
     game.score += LAP_BONUS_PTS;
     if (game.lap >= TOTAL_LAPS) {
       game.finished = true;
@@ -218,6 +276,7 @@ export function stepGame(game, input, dt) {
   if (game.snapFlash > 0) game.snapFlash = Math.max(0, game.snapFlash - dt);
   if (game.fellFlash > 0) game.fellFlash = Math.max(0, game.fellFlash - dt);
   if (game.msgT > 0) game.msgT = Math.max(0, game.msgT - dt);
+  if (game.perfectPopupT > 0) game.perfectPopupT = Math.max(0, game.perfectPopupT - dt);
 
   // Bridge drift: a seeded sine of race time, +12% faster every lap.
   // The mouse pulls toward its target while it is being moved; idle
@@ -297,12 +356,17 @@ export function stepGame(game, input, dt) {
     car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), 90 * dt);
   }
 
-  // --- bridges: fall, hop, clean-crossing bonus ---
+  // --- bridges: fall, hop, clean/PERFECT crossing bonus ---
   for (const b of game.bridges) {
     const ds = forwardDist(b.s0, car.s);
     const inZone = ds <= BRIDGE_LENGTH;
     const wasIn = game.inZone[b.id];
     if (inZone) {
+      // Alignment at the middle of the span is the PERFECT verdict: the
+      // deck offset there is what the player set for the crossing.
+      if (ds >= BRIDGE_LENGTH / 2 && game.crossAlign[b.id] === null) {
+        game.crossAlign[b.id] = 1 - Math.abs(b.offset) / BRIDGE_SLIDE_MAX;
+      }
       const onDeck = Math.abs(car.d - b.offset) <= DECK_HALF;
       if (!onDeck) {
         if (car.hopT > 0) {
@@ -322,13 +386,34 @@ export function stepGame(game, input, dt) {
     } else {
       car.airGap = 0;
       if (wasIn && ds < 400 && game.bridgeClean[b.id] && game.screen === 'racing') {
-        // Left the zone forward, on the deck the whole way: clean crossing.
-        game.score += CLEAN_BRIDGE_PTS;
+        // Left the zone forward, on the deck the whole way: judge the
+        // crossing on its mid-span alignment. PERFECT (>=95%) pays
+        // 250 x the combo multiplier and builds the streak; a safe but
+        // imperfect crossing pays the plain clean bonus and resets it.
+        const align = game.crossAlign[b.id];
+        if (align !== null && align >= PERFECT_ALIGN) {
+          game.combo += 1;
+          const mult = Math.min(game.combo, COMBO_MAX_MULT);
+          const pts = PERFECT_BASE_PTS * mult;
+          game.score += pts;
+          game.perfectCount += 1;
+          game.comboMax = Math.max(game.comboMax, game.combo);
+          game.perfectPopup = `PERFECT +${pts} x${mult}`;
+          game.perfectPopupT = 1.4;
+        } else {
+          game.score += CLEAN_BRIDGE_PTS;
+          game.combo = 0;
+        }
         game.bridgeClean[b.id] = false;
       }
+      game.crossAlign[b.id] = null;
     }
     game.inZone[b.id] = inZone;
-    if (!inZone) game.bridgeClean[b.id] = true;
+    // Re-arm a bridge's crossing bonus only once the car is well past
+    // its exit (400 px past s1): a wobble at the zone edge must not award
+    // twice, while a fall + respawn (placed before the entry) still
+    // re-arms, and the next lap's crossing awards again.
+    if (!inZone && forwardDist(b.s1, car.s) > 400) game.bridgeClean[b.id] = true;
   }
 
   // --- checkpoints / laps (forward crossings only, in order) ---

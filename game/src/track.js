@@ -1,4 +1,4 @@
-// JEMBATAN GESER — closed island circuit geometry.
+// SPAN SHIFT — closed island circuit geometry.
 //
 // One closed loop, sampled as a Catmull-Rom spline through 15 control
 // points: a top start/finish straight, an S-bend down the east side, a
