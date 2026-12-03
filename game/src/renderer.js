@@ -1,4 +1,4 @@
-// SPAN SHIFT — 2D canvas renderer (coastal daylight, no neon).
+// BRIDGE SHIFT — 2D canvas renderer (coastal daylight, no neon).
 //
 // One shared geometry with physics: the renderer draws the track from the
 // same spline the physics drives on, and a bridge is painted green only
@@ -481,7 +481,7 @@ function drawTitle(ctx, game) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 64px system-ui, sans-serif';
-  ctx.fillText('SPAN SHIFT', VIEW_W / 2, 150);
+  ctx.fillText('BRIDGE SHIFT', VIEW_W / 2, 150);
   ctx.font = '800 30px system-ui, sans-serif';
   ctx.fillStyle = '#FACC15';
   ctx.fillText('SLIDE THE BRIDGES  •  BEAT THE GHOST', VIEW_W / 2, 196);

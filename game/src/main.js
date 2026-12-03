@@ -1,4 +1,4 @@
-// SPAN SHIFT — entry point.
+// BRIDGE SHIFT — entry point.
 //
 // One fixed-canvas game loop (requestAnimationFrame, clamped delta):
 // keyboard drives the car, the mouse slides the active bridge. The game

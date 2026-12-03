@@ -1,4 +1,4 @@
-// SPAN SHIFT — closed island circuit geometry.
+// BRIDGE SHIFT — closed island circuit geometry.
 //
 // One closed loop, sampled as a Catmull-Rom spline through 15 control
 // points: a top start/finish straight, an S-bend down the east side, a
@@ -172,6 +172,7 @@ function buildBridges() {
       phase: rng() * Math.PI * 2,
       offset: 0,
       targetOffset: 0,
+      vel: 0,
       snapT: 0,
       mouseIdleT: 99,
     };

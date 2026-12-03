@@ -1,4 +1,4 @@
-// SPAN SHIFT — staged screenshot states (?shot=1..4).
+// BRIDGE SHIFT — staged screenshot states (?shot=1..4).
 //
 // Screenshots are real renders of the game's own code: each shot sets the
 // live game state (car position, lap, speed, bridge offsets, timer) and

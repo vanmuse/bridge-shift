@@ -1,4 +1,4 @@
-// SPAN SHIFT — shared types and constants.
+// BRIDGE SHIFT — shared types and constants.
 //
 // The one shared tolerance constant lives here: renderer and physics both
 // read BRIDGE_ALIGN_TOLERANCE, so what the screen shows as aligned (green)
@@ -71,6 +71,22 @@ export const COMBO_MAX_MULT = 4;
 /** Sectors per lap (U2): the lap is split at its three checkpoints. */
 export const SECTORS_PER_LAP = 3;
 
+/** Fluid bridge motion (guardrail 16): a deck follows its target on a
+ *  soft spring, never a hard clamp — lag + ease-out, a slight overshoot,
+ *  then it settles. Stiffness k, damping c; zeta = c / (2*sqrt(k)) is
+ *  about 0.67, so a 100 px move overshoots ~6 px and settles in ~1 s.
+ *  Snap-Lock is the ONLY deliberate rigid hold. */
+export const SPRING_K = 55;
+export const SPRING_C = 10;
+export const SPRING_VEL_MAX = 600;
+/** Idle return is capped at 60 px/s: a deck that was aligned and then
+ *  left alone must not slide away mid-crossing — at top speed a crossing
+ *  takes ~1.1 s, the mouse-hold window covers 0.8 s, so the exposed
+ *  ~0.3 s moves the deck at most ~20 px, inside the 32 px deck. The
+ *  sine itself never needs more than ~48 px/s (lap 3), so 60 px/s still
+ *  tracks the rhythm. */
+export const IDLE_VEL_MAX = 60;
+
 /** Speed: 1 px/s shows as 200/140 KM/H, so the 200 KM/H top speed is
  *  140 px/s. A lap is 2,410 px: ~21 s at the ghost's cruise pace
  *  (112 px/s = 160 KM/H), ~17 s flat-out — the ghost's 64.50 s target
@@ -132,6 +148,7 @@ export const COLORS = {
  * @property {number} phase seeded oscillation phase (radians)
  * @property {number} offset current lateral slide, px (-110..110)
  * @property {number} targetOffset where the mouse is pulling it
+ * @property {number} vel lateral slide velocity, px/s (spring state)
  * @property {number} snapT seconds of Snap-Lock left (0 = none)
  * @property {number} mouseIdleT seconds since the mouse last moved it
  */

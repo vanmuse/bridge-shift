@@ -1,4 +1,4 @@
-// SPAN SHIFT — tiny Web Audio synth, no external files.
+// BRIDGE SHIFT — tiny Web Audio synth, no external files.
 // Engine hum follows speed; slide, snap, splash and finish are short
 // synthesized blips. Created on the first user gesture; M mutes.
 

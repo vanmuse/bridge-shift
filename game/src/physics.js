@@ -1,4 +1,4 @@
-// SPAN SHIFT — car physics, bridge control, laps, ghost, combo, sectors.
+// BRIDGE SHIFT — car physics, bridge control, laps, ghost, combo, sectors.
 //
 // Two-hand control: the keyboard drives the car, the mouse slides the
 // active bridge. Bridge motion is a seeded function of race time (a slow
@@ -28,7 +28,11 @@ import {
   RECORD_TARGET_S,
   RESPAWN_KMH,
   ROAD_HALF,
+  IDLE_VEL_MAX,
   SECTORS_PER_LAP,
+  SPRING_C,
+  SPRING_K,
+  SPRING_VEL_MAX,
   SNAP_BOOST_TIME,
   SNAP_LOCK_TIME,
   TOP_SPEED_KMH,
@@ -173,10 +177,13 @@ export function mouseSlide(game, mx, my) {
   b.mouseIdleT = 0;
 }
 
-/** Snap-Lock the active bridge: freeze its drift for 0.6 s. */
+/** Snap-Lock the active bridge: freeze its drift for 0.6 s. The deck
+ *  stops dead (velocity zeroed) and resumes from rest — the lock is the
+ *  one deliberate rigid hold in the game (guardrail 16). */
 export function snapLock(game) {
   const b = game.bridges[game.activeBridge];
   b.snapT = SNAP_LOCK_TIME;
+  b.vel = 0;
   game.snapFlash = SNAP_LOCK_TIME;
 }
 
@@ -278,9 +285,12 @@ export function stepGame(game, input, dt) {
   if (game.msgT > 0) game.msgT = Math.max(0, game.msgT - dt);
   if (game.perfectPopupT > 0) game.perfectPopupT = Math.max(0, game.perfectPopupT - dt);
 
-  // Bridge drift: a seeded sine of race time, +12% faster every lap.
-  // The mouse pulls toward its target while it is being moved; idle
-  // bridges drift back to their own rhythm. Snap-Lock freezes a bridge.
+  // Bridge motion: a seeded sine of race time, +12% faster every lap.
+  // The deck follows its target on a soft spring (guardrail 16) — lag +
+  // ease-out, a slight overshoot, then it settles. The target is the
+  // mouse while it is being moved, else the bridge's own smooth-sine
+  // rhythm. Never a hard clamp or a constant-velocity drift: the deck
+  // must glide. Snap-Lock (above) is the only freeze.
   const lapFactor = 1 + OSC_PER_LAP * (game.lap - 1);
   for (const b of game.bridges) {
     b.mouseIdleT += dt;
@@ -291,20 +301,12 @@ export function stepGame(game, input, dt) {
     // animT is the bridge clock in every screen (raceTime freezes on the
     // title screen, so it would freeze the bridges there too).
     const base = 55 * Math.sin(game.animT * 0.7 * lapFactor + b.phase);
-    if (b.mouseIdleT < 0.8) {
-      const diff = b.targetOffset - b.offset;
-      const step = Math.max(-500 * dt, Math.min(500 * dt, diff));
-      b.offset += step;
-    } else {
-      // Drift back to the bridge's own rhythm SLOWLY (45 px/s): a snap
-      // (0.6 s) plus the mouse-hold window (0.8 s) already cover a
-      // 1.1 s crossing, so a bridge aligned once does not slide away
-      // mid-crossing — but it still returns to its own rhythm, so the
-      // player cannot align once and forget it.
-      const diff = base - b.offset;
-      const step = Math.max(-45 * dt, Math.min(45 * dt, diff));
-      b.offset += step;
-    }
+    const following = b.mouseIdleT < 0.8;
+    const target = following ? b.targetOffset : base;
+    b.vel += (SPRING_K * (target - b.offset) - SPRING_C * b.vel) * dt;
+    const velMax = following ? SPRING_VEL_MAX : IDLE_VEL_MAX;
+    b.vel = Math.max(-velMax, Math.min(velMax, b.vel));
+    b.offset += b.vel * dt;
     b.offset = Math.max(-BRIDGE_SLIDE_MAX, Math.min(BRIDGE_SLIDE_MAX, b.offset));
   }
 

@@ -1,4 +1,4 @@
-# SPAN SHIFT
+# BRIDGE SHIFT
 
 [![make.fun · best-racing-game-20261202-2000](https://make.fun/badge/best-racing-game-20261202-2000.svg)](https://make.fun/bounty/best-racing-game-20261202-2000?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
 
@@ -37,7 +37,7 @@ Or `node main.ts` with `MAKEFUN_OUTPUT_DIR=out` to hand the game in.
 
 ## Systems (all in `game/src/`, all named in the dossier's source)
 
-- **Bridge-slide** (`track.js`, `physics.js`): 4 deck segments on rails, seeded sine drift (+12%/lap), mouse pull ±110px, Snap-Lock freeze 0.6s + slipstream.
+- **Bridge-slide** (`track.js`, `physics.js`): 4 deck segments on rails, seeded sine drift (+12%/lap), mouse pull ±110px, Snap-Lock freeze 0.6s + slipstream. Decks glide on a soft spring (lag, ease-out, a slight overshoot, then settle); Snap-Lock is the only rigid hold.
 - **Perfect-alignment combo** (`physics.js`, `renderer.js`): mid-span alignment ≥95% = PERFECT, 250 × combo, HUD chip + popup.
 - **Sector times** (`physics.js`): 3 sectors/lap at the checkpoints, live delta vs ghost pace, best sector stored.
 - **Ghost duel** (`physics.js`): PACER-01 on a fixed 64.50s target, live GAP, POS 1/2, MENANG / REKOR BARU from stored time.
